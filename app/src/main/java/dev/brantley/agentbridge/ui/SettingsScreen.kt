@@ -45,7 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onVoice: () -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as BridgeApp
     val settings by app.settings.settings.collectAsState(initial = AppSettings())
@@ -83,6 +83,25 @@ fun SettingsScreen(onBack: () -> Unit) {
     ) {
         TextButton(onClick = onBack) { Text("Back") }
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text("Arya voice", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                settings.voiceEnabled && settings.voiceEnrolled -> "Arya listening: ON — only your voice wakes it."
+                settings.voiceEnrolled -> "Voice enrolled. Listening is off."
+                else -> "Voice not set up yet — enrol your voice first."
+            },
+        )
+        Button(onClick = onVoice) { Text("Arya voice setup") }
+        var wake by remember(settings.wakeSensitivity) { mutableFloatStateOf(settings.wakeSensitivity) }
+        Text("Wake sensitivity ${"%.2f".format(wake)} — higher means fewer false wakes, but you may need to say \"Arya\" more clearly.")
+        Slider(value = wake, onValueChange = { wake = it }, valueRange = 0.2f..0.9f, onValueChangeFinished = {
+            scope.launch { save(app, settings.copy(wakeSensitivity = wake)) }
+        })
+        var threshold by remember(settings.voiceThreshold) { mutableFloatStateOf(settings.voiceThreshold) }
+        Text("Voice match ${"%.2f".format(threshold)} — higher means Arya is stricter about it being your voice.")
+        Slider(value = threshold, onValueChange = { threshold = it }, valueRange = 0.2f..0.9f, onValueChangeFinished = {
+            scope.launch { save(app, settings.copy(voiceThreshold = threshold)) }
+        })
         Text("Confirm mode")
         ModeButton("Off", settings.confirmMode == "off") { scope.launch { save(app, settings.copy(confirmMode = "off")) } }
         ModeButton("Writes", settings.confirmMode == "writes") { scope.launch { save(app, settings.copy(confirmMode = "writes")) } }
