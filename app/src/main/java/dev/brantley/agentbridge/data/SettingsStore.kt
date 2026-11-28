@@ -3,6 +3,7 @@ package dev.brantley.agentbridge.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -29,6 +30,11 @@ data class AppSettings(
     val dailyGrantDate: String = "",
     val carChatEnabled: Boolean = false,
     val carBots: String = CarBotsDefault,
+    // Arya voice layer (v0.4.0).
+    val voiceEnabled: Boolean = false,
+    val voiceEnrolled: Boolean = false,
+    val wakeSensitivity: Float = 0.5f,
+    val voiceThreshold: Float = 0.5f,
 )
 
 const val CarBotsDefault = "Grok Bot"
@@ -61,6 +67,10 @@ class SettingsStore(private val context: Context) {
     private val dailyGrantDateKey = stringPreferencesKey("daily_grant_date")
     private val carChatKey = booleanPreferencesKey("car_chat_enabled")
     private val carBotsKey = stringPreferencesKey("car_bots")
+    private val voiceEnabledKey = booleanPreferencesKey("voice_enabled")
+    private val voiceEnrolledKey = booleanPreferencesKey("voice_enrolled")
+    private val wakeSensitivityKey = floatPreferencesKey("wake_sensitivity")
+    private val voiceThresholdKey = floatPreferencesKey("voice_threshold")
 
     val settings: Flow<AppSettings> =
         context.settingsDataStore.data.map { prefs ->
@@ -79,6 +89,10 @@ class SettingsStore(private val context: Context) {
                 dailyGrantDate = prefs[dailyGrantDateKey].orEmpty(),
                 carChatEnabled = prefs[carChatKey] ?: false,
                 carBots = prefs[carBotsKey] ?: CarBotsDefault,
+                voiceEnabled = prefs[voiceEnabledKey] ?: false,
+                voiceEnrolled = prefs[voiceEnrolledKey] ?: false,
+                wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.5f,
+                voiceThreshold = prefs[voiceThresholdKey] ?: 0.5f,
             )
         }
 
@@ -100,6 +114,10 @@ class SettingsStore(private val context: Context) {
                     dailyGrantDate = prefs[dailyGrantDateKey].orEmpty(),
                     carChatEnabled = prefs[carChatKey] ?: false,
                     carBots = prefs[carBotsKey] ?: CarBotsDefault,
+                    voiceEnabled = prefs[voiceEnabledKey] ?: false,
+                    voiceEnrolled = prefs[voiceEnrolledKey] ?: false,
+                    wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.5f,
+                    voiceThreshold = prefs[voiceThresholdKey] ?: 0.5f,
                 )
             val next = transform(current)
             prefs[relayUrlKey] = next.relayUrl
@@ -116,6 +134,10 @@ class SettingsStore(private val context: Context) {
             prefs[dailyGrantDateKey] = next.dailyGrantDate
             prefs[carChatKey] = next.carChatEnabled
             prefs[carBotsKey] = next.carBots
+            prefs[voiceEnabledKey] = next.voiceEnabled
+            prefs[voiceEnrolledKey] = next.voiceEnrolled
+            prefs[wakeSensitivityKey] = next.wakeSensitivity.coerceIn(0f, 1f)
+            prefs[voiceThresholdKey] = next.voiceThreshold.coerceIn(0f, 1f)
         }
     }
 }
