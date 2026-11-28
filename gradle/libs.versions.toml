@@ -12,6 +12,9 @@ serialization = "1.8.0"
 coreKtx = "1.15.0"
 carApp = "1.7.0"
 junit = "4.13.2"
+onnxruntime = "1.32.0"
+voskAndroid = "0.3.75"
+jna = "5.18.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -30,6 +33,20 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+# Arya voice layer (v0.4.0) — all free / open-source, on-device.
+# onnxruntime-android: openWakeWord inference (MIT licence).
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+# vosk-android: on-device STT (Apache 2.0). Needs net.java.dev.jna (Apache 2.0).
+vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "voskAndroid" }
+jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
+# sherpa-onnx (Apache 2.0) is NOT on Maven Central — the official
+# pre-built AAR is fetched at CI time into app/libs/ by
+# .github/workflows/build-apk.yml (and ci.yml / release.yml) from
+# github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.3. Do NOT commit it.
+# The static-link variant is deliberate: it has NO separate
+# libonnxruntime.so on ARM, so it cannot clash with onnxruntime-android.
+# Do NOT swap in the plain sherpa-onnx-2.0.3.aar — it bundles its own
+# libonnxruntime.so and the build fails on duplicate native libs.
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
