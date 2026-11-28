@@ -40,6 +40,19 @@ class SessionLink(private val app: BridgeApp) {
         app.link.value = SocketStatus.Disconnected
     }
 
+    /**
+     * Sends an unsolicited frame up the relay (e.g. a voice command from
+     * the Arya layer). Returns false when the socket is not connected —
+     * the caller must tell the user the phone is offline, never fake it.
+     */
+    fun sendUplink(frame: String): Boolean {
+        val current: RelaySocket?
+        synchronized(lock) {
+            current = socket
+        }
+        return current?.send(frame) ?: false
+    }
+
     private suspend fun open() {
         val settings = app.settings.settings.first()
         app.core.config = settings.toSafety()
