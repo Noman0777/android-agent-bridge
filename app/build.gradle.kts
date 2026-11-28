@@ -13,8 +13,17 @@ android {
         applicationId = "dev.brantley.agentbridge"
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
+
+        // The voice layer's native libs (sherpa-onnx, ONNX Runtime, Vosk)
+        // ship arm64 + armv7 only. The target phone (Galaxy A16) is
+        // arm64-v8a. Restricting ABIs also drops the x86 libonnxruntime.so
+        // that the static-link sherpa AAR still carries for x86, which
+        // would otherwise duplicate onnxruntime-android's copy.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     val keystoreFile = System.getenv("ABRIDGE_KEYSTORE_FILE").orEmpty()
@@ -79,6 +88,12 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+
+    // Arya voice layer (v0.4.0) — see V04-DESIGN.md for the library notes.
+    implementation(libs.onnxruntime.android)
+    implementation(libs.vosk.android)
+    implementation(libs.jna)
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
