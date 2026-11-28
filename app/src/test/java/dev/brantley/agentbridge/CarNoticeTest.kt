@@ -267,7 +267,15 @@ class CarNoticeTest {
         assertFalse(source("src/main/java/dev/brantley/agentbridge/car/CarNotifier.kt").contains("Ready. Reply"))
         val manifest = source("src/main/AndroidManifest.xml")
         val auto = source("src/main/res/xml/automotive_app_desc.xml")
-        assertFalse(manifest.contains("RECORD_AUDIO"))
+        // v0.4.0 Arya voice layer: the always-on wake word needs the mic, so the
+        // app manifest now declares RECORD_AUDIO for VoiceService (microphone
+        // foreground service). The car feature itself still records nothing —
+        // that guarantee now lives on the car code, not the app-wide manifest.
+        assertTrue(manifest.contains("RECORD_AUDIO"))
+        assertTrue(manifest.contains("foregroundServiceType=\"microphone\""))
+        assertFalse(service.contains("AudioRecord"))
+        assertFalse(service.contains("MediaRecorder"))
+        assertFalse(source("src/main/java/dev/brantley/agentbridge/car/CarNotifier.kt").contains("AudioRecord"))
         assertFalse(manifest.contains("CarAppService"))
         assertTrue(manifest.contains("androidx.car.app.CarAppPermissionActivity"))
         assertTrue(manifest.contains("CarAppNotificationBroadcastReceiver"))
