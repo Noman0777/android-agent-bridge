@@ -13,14 +13,16 @@ enum class ConfirmMode {
         fun fromWire(value: String): ConfirmMode =
             when (value.lowercase()) {
                 "off" -> OFF
+                "writes" -> WRITES
                 "every" -> EVERY
-                else -> OFF
+                // Unknown value: fail safe — prompt before acting.
+                else -> WRITES
             }
     }
 }
 
 data class SafetyConfig(
-    val confirmMode: ConfirmMode = ConfirmMode.OFF,
+    val confirmMode: ConfirmMode = ConfirmMode.WRITES,
     val idleTimeoutMin: Int = 10,
     val sessionTimeoutMin: Int = 60,
     val disarmOnLock: Boolean = true,
