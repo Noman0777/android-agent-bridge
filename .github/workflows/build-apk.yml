@@ -22,6 +22,31 @@ jobs:
         run: |
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Download voice binaries (sherpa AAR + ONNX models)
+        # The voice binaries are too large to commit: the GitHub web UI
+        # cannot upload files over 25 MB, and the sherpa AAR is 40 MB.
+        # Fetch them from their OFFICIAL release URLs and verify SHA256
+        # before Gradle runs. Vosk models are NOT fetched here — they
+        # download once on the phone at first run (VoiceModelManager).
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs app/src/main/assets/voice
+          curl -fsSL --retry 3 --retry-delay 5 -o app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-static-link-onnxruntime-2.0.3.aar
+          curl -fsSL --retry 3 --retry-delay 5 -o app/src/main/assets/voice/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+          curl -fsSL --retry 3 --retry-delay 5 -o app/src/main/assets/voice/melspectrogram.onnx \
+            https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx
+          curl -fsSL --retry 3 --retry-delay 5 -o app/src/main/assets/voice/embedding_model.onnx \
+            https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx
+          curl -fsSL --retry 3 --retry-delay 5 -o app/src/main/assets/voice/hey_jarvis_v0.1.onnx \
+            https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.onnx
+          echo "7744a3a8f08f017d59c2d8ed8d9b700345561f5abe9f4e06dc6eaef3a0b977b4  app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar" | sha256sum -c -
+          echo "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b  app/src/main/assets/voice/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx" | sha256sum -c -
+          echo "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f  app/src/main/assets/voice/melspectrogram.onnx" | sha256sum -c -
+          echo "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f  app/src/main/assets/voice/embedding_model.onnx" | sha256sum -c -
+          echo "94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb  app/src/main/assets/voice/hey_jarvis_v0.1.onnx" | sha256sum -c -
+          ls -la app/libs app/src/main/assets/voice
       - name: Generate release keystore
         run: |
           keytool -genkeypair -v -keystore "$RUNNER_TEMP/abridge-release.jks" -alias abridge -keyalg RSA -keysize 2048 -validity 10000 -storepass abridge-release -keypass abridge-release -dname "CN=Agent Bridge, O=Agent Bridge, C=US"
@@ -29,6 +54,11 @@ jobs:
           echo "ABRIDGE_KEYSTORE_PASSWORD=abridge-release" >> "$GITHUB_ENV"
           echo "ABRIDGE_KEY_ALIAS=abridge" >> "$GITHUB_ENV"
           echo "ABRIDGE_KEY_PASSWORD=abridge-release" >> "$GITHUB_ENV"
+      - name: Run unit tests
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --stacktrace
       - name: Build debug + release APK
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
