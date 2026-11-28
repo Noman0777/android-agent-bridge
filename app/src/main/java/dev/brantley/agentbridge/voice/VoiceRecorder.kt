@@ -5,6 +5,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
 /**
@@ -56,9 +57,10 @@ object VoiceRecorder {
         val wantSamples = durationMs * SAMPLE_RATE_HZ / 1000
         val out = ArrayList<Short>(wantSamples)
         val chunk = ShortArray(1280)
+        val context = currentCoroutineContext()
         try {
             record.startRecording()
-            while (out.size < wantSamples && coroutineContext.isActive) {
+            while (out.size < wantSamples && context.isActive) {
                 val read = record.read(chunk, 0, minOf(chunk.size, wantSamples - out.size))
                 if (read < 0) {
                     Log.w(TAG, "AudioRecord.read error: $read")
