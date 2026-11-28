@@ -42,3 +42,17 @@ test-results/
 *.log
 .pytest_cache/
 __pycache__/
+
+# Voice binaries are fetched at CI time (see .github/workflows/*.yml).
+# Never commit them — the GitHub web UI cannot upload files over 25 MB,
+# and the sherpa AAR (40 MB) + CAM++ model (28 MB) exceed that.
+app/libs/*.aar
+app/src/main/assets/voice/*.onnx
+
+# VM-side tooling (fast path + egress-proxy fix). Runs only on Muse's VM;
+# the fork's box code must build without it. Never commit these.
+box/fast-call.sh
+box/fast-daemon.pid
+box/fast-daemon.fifo
+box/src/fast-daemon.ts
+box/src/proxy-agent.ts
