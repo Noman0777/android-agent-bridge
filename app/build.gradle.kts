@@ -72,6 +72,16 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    // The sherpa static-link AAR and onnxruntime-android both ship
+    // libonnxruntime.so. The ndk abiFilters above drop x86 from the APK,
+    // but mergeDebugNativeLibs still fails on the duplicate x86 copy
+    // before the filter applies — pick the first copy for every ABI.
+    packaging {
+        jniLibs {
+            pickFirsts += "lib/**/libonnxruntime.so"
+        }
+    }
 }
 
 dependencies {
@@ -91,7 +101,13 @@ dependencies {
 
     // Arya voice layer (v0.4.0) — see V04-DESIGN.md for the library notes.
     implementation(libs.onnxruntime.android)
-    implementation(libs.vosk.android)
+    // vosk-android transitively pulls net.java.dev.jna:jna as a plain JAR,
+    // which duplicates the JNA AAR declared below (checkDebugDuplicateClasses
+    // fails on ~140 com.sun.jna classes). Exclude it here and keep only the
+    // direct AAR.
+    implementation(libs.vosk.android) {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
     implementation(libs.jna)
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar"))
 
