@@ -59,7 +59,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable("audit") { AuditScreen(onBack = { nav.popBackStack() }) }
-                    composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
+                    composable("settings") {
+                        SettingsScreen(
+                            onBack = { nav.popBackStack() },
+                            onVoice = { nav.navigate("voice") },
+                        )
+                    }
+                    composable("voice") { VoiceEnrollScreen(onBack = { nav.popBackStack() }) }
                 }
             }
         }
