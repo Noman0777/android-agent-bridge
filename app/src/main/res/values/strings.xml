@@ -22,4 +22,13 @@
     <string name="car_mark_read">Mark as read</string>
     <string name="car_me">Me</string>
     <string name="tile_label">Agent Bridge</string>
+    <string name="voice_notif_channel">Arya listening</string>
+    <string name="voice_notif_channel_desc">Shown while Arya listens for the wake word. Stop ends voice listening.</string>
+    <string name="voice_notif_title">Arya is listening</string>
+    <string name="voice_notif_text">Say “Arya” to activate. Only your voice wakes it.</string>
+    <string name="voice_notif_stop">Stop listening</string>
+    <string name="voice_boot_channel">Arya resume</string>
+    <string name="voice_boot_channel_desc">Asks you to resume Arya listening after a reboot.</string>
+    <string name="voice_boot_title">Arya stopped after the reboot</string>
+    <string name="voice_boot_text">Tap to resume listening for “Arya”.</string>
 </resources>
