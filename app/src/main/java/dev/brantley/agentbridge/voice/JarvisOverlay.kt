@@ -222,6 +222,7 @@ private fun statusLine(state: VoiceState): String =
         VoicePhase.COMMAND -> "Listening… speak your command"
         VoicePhase.EXECUTING -> "Working on it…"
         VoicePhase.RESPONDING -> "Done"
+        VoicePhase.FOLLOW_UP -> "Listening… say your next command (no “Arya” needed)"
         VoicePhase.LISTENING -> "Say “Arya”"
         VoicePhase.IDLE -> "Arya is off"
     }
