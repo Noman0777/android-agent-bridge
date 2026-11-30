@@ -37,7 +37,7 @@ data class AppSettings(
     // Arya voice layer (v0.4.0).
     val voiceEnabled: Boolean = false,
     val voiceEnrolled: Boolean = false,
-    val wakeSensitivity: Float = 0.5f,
+    val wakeSensitivity: Float = 0.25f,
     val voiceThreshold: Float = 0.5f,
 )
 
@@ -95,7 +95,7 @@ class SettingsStore(private val context: Context) {
                 carBots = prefs[carBotsKey] ?: CarBotsDefault,
                 voiceEnabled = prefs[voiceEnabledKey] ?: false,
                 voiceEnrolled = prefs[voiceEnrolledKey] ?: false,
-                wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.5f,
+                wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.25f,
                 voiceThreshold = prefs[voiceThresholdKey] ?: 0.5f,
             )
         }
@@ -120,7 +120,7 @@ class SettingsStore(private val context: Context) {
                     carBots = prefs[carBotsKey] ?: CarBotsDefault,
                     voiceEnabled = prefs[voiceEnabledKey] ?: false,
                     voiceEnrolled = prefs[voiceEnrolledKey] ?: false,
-                    wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.5f,
+                    wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.25f,
                     voiceThreshold = prefs[voiceThresholdKey] ?: 0.5f,
                 )
             val next = transform(current)
