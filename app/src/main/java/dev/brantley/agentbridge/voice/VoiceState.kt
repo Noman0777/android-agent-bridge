@@ -5,7 +5,16 @@ package dev.brantley.agentbridge.voice
  *
  * The loop is: LISTENING (always-on wake word) -> COMMAND (listening
  * for the spoken command) -> VERIFYING (is it the owner's voice?) ->
- * EXECUTING -> RESPONDING -> back to LISTENING.
+ * EXECUTING -> RESPONDING -> FOLLOW_UP -> back to LISTENING.
+ *
+ * FOLLOW_UP is continued conversation (like Google Assistant): after
+ * one verified "hey jarvis" activation the owner can speak the next
+ * command WITHOUT the wake word for ~10 s ("next video", "10 second
+ * aage karo"). Each executed follow-up extends the window; silence
+ * lets it time out back to wake-word-only LISTENING. Follow-up
+ * commands are NOT re-verified — the window only opens for ~10 s
+ * right after a verified command, from the same continuous mic
+ * session (the same trade-off Google Assistant makes).
  *
  * Verification runs on the COMMAND audio, not on the wake word alone:
  * a 0.5 s "Arya" is too short to verify a speaker reliably (research:
@@ -30,6 +39,9 @@ enum class VoicePhase {
     EXECUTING,
     /** The action finished (or a repeat was asked); showing the result. */
     RESPONDING,
+    /** Continued conversation: the owner can speak the next command
+     * WITHOUT the wake word for ~10 s. Times out to LISTENING. */
+    FOLLOW_UP,
 }
 
 data class VoiceState(
@@ -65,9 +77,15 @@ sealed interface VoiceEvent {
     data object VerifyFailed : VoiceEvent
     /** Verification score is in the grey zone: ask the owner to repeat. */
     data object VerifyUncertain : VoiceEvent
-    /** The routed action finished (ok or failed — the phase does not care). */
+    /** The routed action finished OK. */
     data object Executed : VoiceEvent
-    /** The result was shown/spoken; the loop returns to listening. */
+    /** A routed action failed to run (launch denied, relay down, …) —
+     * the overlay must show the real reason, never a fake "Done". */
+    data class ExecutionFailed(val message: String) : VoiceEvent
+    /** A follow-up command (no wake word) was captured in the
+     * follow-up window — it executes without re-verification. */
+    data class FollowUpFinal(val text: String) : VoiceEvent
+    /** The result was shown/spoken; the loop opens the follow-up window. */
     data object Responded : VoiceEvent
     /** Clock tick from the service (drives timeouts). */
     data class Tick(val nowMs: Long) : VoiceEvent
@@ -89,6 +107,9 @@ object VoiceTimeouts {
     const val COMMAND_MS = 10_000L
     /** Show the result for at most 4 s, then listen again. */
     const val RESPOND_MS = 4_000L
+    /** Follow-up window after a command: the owner may speak the next
+     * command without the wake word. Silence lets it time out. */
+    const val FOLLOW_UP_MS = 10_000L
 }
 
 /** Pure reducer: current state + event (+ clock) -> next state. */
@@ -117,7 +138,7 @@ fun reduce(state: VoiceState, event: VoiceEvent, nowMs: Long = 0L): VoiceState {
                 state
             }
         is VoiceEvent.CommandPartial ->
-            if (state.phase == VoicePhase.COMMAND) {
+            if (state.phase == VoicePhase.COMMAND || state.phase == VoicePhase.FOLLOW_UP) {
                 state.copy(partialTranscript = event.text)
             } else {
                 state
@@ -166,16 +187,36 @@ fun reduce(state: VoiceState, event: VoiceEvent, nowMs: Long = 0L): VoiceState {
             } else {
                 state
             }
+        is VoiceEvent.ExecutionFailed ->
+            if (state.phase == VoicePhase.EXECUTING) {
+                state.copy(phase = VoicePhase.RESPONDING, notice = event.message, phaseStartedAtMs = nowMs)
+            } else {
+                state
+            }
+        is VoiceEvent.FollowUpFinal ->
+            if (state.phase == VoicePhase.FOLLOW_UP) {
+                state.copy(
+                    phase = VoicePhase.EXECUTING,
+                    transcript = event.text,
+                    partialTranscript = "",
+                    phaseStartedAtMs = nowMs,
+                    commandCount = state.commandCount + 1,
+                )
+            } else {
+                state
+            }
         VoiceEvent.Responded ->
             if (state.phase == VoicePhase.RESPONDING) {
-                state.copy(phase = VoicePhase.LISTENING, transcript = "", notice = null, phaseStartedAtMs = nowMs)
+                // Continued conversation: the next command needs no wake
+                // word. The window times out back to LISTENING (tick()).
+                state.copy(phase = VoicePhase.FOLLOW_UP, transcript = "", notice = null, phaseStartedAtMs = nowMs)
             } else {
                 state
             }
         is VoiceEvent.Tick -> tick(state, event.nowMs)
         VoiceEvent.Cancel ->
             when (state.phase) {
-                VoicePhase.VERIFYING, VoicePhase.COMMAND, VoicePhase.EXECUTING, VoicePhase.RESPONDING ->
+                VoicePhase.VERIFYING, VoicePhase.COMMAND, VoicePhase.EXECUTING, VoicePhase.RESPONDING, VoicePhase.FOLLOW_UP ->
                     state.copy(phase = VoicePhase.LISTENING, transcript = "", partialTranscript = "", notice = null, phaseStartedAtMs = nowMs)
                 else -> state
             }
@@ -206,6 +247,12 @@ private fun tick(state: VoiceState, nowMs: Long): VoiceState {
         VoicePhase.RESPONDING ->
             if (elapsed > VoiceTimeouts.RESPOND_MS) {
                 state.copy(phase = VoicePhase.LISTENING, transcript = "", notice = null, phaseStartedAtMs = nowMs)
+            } else {
+                state
+            }
+        VoicePhase.FOLLOW_UP ->
+            if (elapsed > VoiceTimeouts.FOLLOW_UP_MS) {
+                state.copy(phase = VoicePhase.LISTENING, transcript = "", partialTranscript = "", notice = null, phaseStartedAtMs = nowMs)
             } else {
                 state
             }
