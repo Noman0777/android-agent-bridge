@@ -54,10 +54,19 @@ object CommandRouter {
         "settings" to "com.android.settings",
     )
 
-    fun route(rawTranscript: String): VoiceAction {
+    /**
+     * Maps a transcript to an action. [appResolver] turns an app alias
+     * into a package — the default is the alias table; the voice
+     * controller passes one that prefers YouTube ReVanced when it is
+     * installed on the phone.
+     */
+    fun route(
+        rawTranscript: String,
+        appResolver: (String) -> String? = { appAliases[it] },
+    ): VoiceAction {
         val text = normalize(rawTranscript)
         if (text.isBlank()) return VoiceAction.Unknown(rawTranscript)
-        launchAction(text)?.let { return it }
+        launchAction(text, appResolver)?.let { return it }
         whatsAppAction(text)?.let { return it }
         scheduleAction(text)?.let { return it }
         keyAction(text)?.let { return it }
@@ -129,7 +138,7 @@ object CommandRouter {
         "सेटिंग्स" to "settings",
     )
 
-    private fun launchAction(text: String): VoiceAction.Launch? {
+    private fun launchAction(text: String, appResolver: (String) -> String?): VoiceAction.Launch? {
         // "open X" | "X kholo" | "X open karo" | "X chalao" | "launch X"
         val candidates = listOf(
             Regex("^open (.+)$"),
@@ -141,12 +150,17 @@ object CommandRouter {
         )
         for (pattern in candidates) {
             val name = pattern.matchEntire(text)?.groupValues?.getOrNull(1)?.trim() ?: continue
-            val pkg = appAliases[name] ?: appAliases.entries.firstOrNull { name.contains(it.key) }?.value
+            val pkg = appResolver(name)
+                ?: appAliases.keys.firstOrNull { name.contains(it) }?.let { appResolver(it) }
             if (pkg != null) return VoiceAction.Launch(pkg, name)
             // A bare known app name ("youtube") is also a launch.
-            if (appAliases.containsKey(name)) return VoiceAction.Launch(appAliases.getValue(name), name)
+            if (appAliases.containsKey(name)) {
+                return appResolver(name)?.let { VoiceAction.Launch(it, name) }
+            }
         }
-        if (appAliases.containsKey(text)) return VoiceAction.Launch(appAliases.getValue(text), text)
+        if (appAliases.containsKey(text)) {
+            return appResolver(text)?.let { VoiceAction.Launch(it, text) }
+        }
         return null
     }
 
