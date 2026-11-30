@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import dev.brantley.agentbridge.R
+import dev.brantley.agentbridge.data.SettingsStore
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 /**
  * After a reboot, Arya listening is dead until the user taps once.
@@ -25,6 +28,11 @@ import dev.brantley.agentbridge.R
 class VoiceBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        // Only nudge when Arya was actually on — a fresh install (or a
+        // user who never enabled voice) must not get a resume prompt
+        // on every boot.
+        val voiceOn = runBlocking { SettingsStore(context).settings.first().voiceEnabled }
+        if (!voiceOn) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel =
             NotificationChannel(CHANNEL_ID, context.getString(R.string.voice_boot_channel), NotificationManager.IMPORTANCE_HIGH)
