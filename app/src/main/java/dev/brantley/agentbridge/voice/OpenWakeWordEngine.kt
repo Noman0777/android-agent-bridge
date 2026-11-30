@@ -124,7 +124,12 @@ class OpenWakeWordEngine(
         }
         val emb: (Array<FloatArray>) -> FloatArray = { window ->
             // Input [1, 76, 32, 1]; output [1, 1, 1, 96].
-            val input = OnnxTensor.createTensor(env, Array(1) { Array(window.size) { i -> Array(1) { window[i] } } })
+            // BUG FIX (2026-11-30): the old code built [1, 76, 1, 32]
+            // (dims 32 and 1 swapped), so ORT threw a shape error on the
+            // first chunk and the wake-word loop died silently — mic
+            // showed briefly on Start listening, then nothing. The model
+            // really wants [batch, 76 frames, 32 mel bins, 1 channel].
+            val input = OnnxTensor.createTensor(env, Array(1) { Array(window.size) { i -> Array(32) { j -> floatArrayOf(window[i][j]) } } })
             val result = embSession!!.run(mapOf("input_1" to input))
             @Suppress("UNCHECKED_CAST")
             val raw = result[0].value as Array<Array<Array<FloatArray>>>
@@ -175,6 +180,11 @@ class OpenWakeWordEngine(
         try {
             record.startRecording()
             val chunk = ShortArray(CHUNK)
+            // Partial reads (read < CHUNK) used to be dropped — if the
+            // device returns them often, detection starves. Accumulate
+            // into complete 1280-sample chunks and feed those.
+            val pending = ShortArray(CHUNK)
+            var pendingCount = 0
             while (running) {
                 val read = record.read(chunk, 0, CHUNK)
                 if (read < 0) {
@@ -183,11 +193,23 @@ class OpenWakeWordEngine(
                 }
                 if (read == 0) continue
                 micLevel.updateFrom(chunk, read)
-                if (read == CHUNK && pipe.feed(chunk, System.currentTimeMillis())) {
-                    _lastScore = pipe.lastScore
-                    onWakeWord(pipe.recentAudio(OpenWakeWordPipeline.WAKE_AUDIO_MS))
-                } else {
-                    _lastScore = pipe.lastScore
+                var offset = 0
+                var remaining = read
+                while (remaining > 0) {
+                    val take = minOf(CHUNK - pendingCount, remaining)
+                    chunk.copyInto(pending, pendingCount, offset, offset + take)
+                    pendingCount += take
+                    offset += take
+                    remaining -= take
+                    if (pendingCount == CHUNK) {
+                        pendingCount = 0
+                        if (pipe.feed(pending, System.currentTimeMillis())) {
+                            _lastScore = pipe.lastScore
+                            onWakeWord(pipe.recentAudio(OpenWakeWordPipeline.WAKE_AUDIO_MS))
+                        } else {
+                            _lastScore = pipe.lastScore
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {
