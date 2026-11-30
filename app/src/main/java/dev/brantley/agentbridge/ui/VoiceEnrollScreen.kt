@@ -1,7 +1,13 @@
 package dev.brantley.agentbridge.ui
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -16,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.brantley.agentbridge.BridgeApp
 import dev.brantley.agentbridge.data.AppSettings
 import dev.brantley.agentbridge.voice.SherpaSpeakerVerifier
@@ -36,6 +46,7 @@ import dev.brantley.agentbridge.voice.VoiceRecorder
 import dev.brantley.agentbridge.voice.VoiceService
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,6 +85,54 @@ fun VoiceEnrollScreen(onBack: () -> Unit) {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted -> micGranted = granted }
+    // System-granted permissions (overlay, battery) are re-checked
+    // whenever the screen comes back from the system settings.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permTick by remember { mutableStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val overlayGranted = remember(permTick) { Settings.canDrawOverlays(context) }
+    val batteryOk = remember(permTick) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+    var notifGranted by remember(permTick) {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val notifLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> notifGranted = granted }
+
+    // Enrolment/test recording needs the mic to itself: while Arya is
+    // listening, the wake-word engine holds its own AudioRecord and a
+    // second record fails or captures silence on Samsung. Stop the
+    // service first, run the recording, then restart it if it was on.
+    suspend fun <T> withMicReleased(block: suspend () -> T): T {
+        val wasListening = settings.voiceEnabled
+        if (wasListening) {
+            VoiceService.stop(context)
+            app.settings.update { it.copy(voiceEnabled = false) }
+            delay(1_200) // let the wake engine release its AudioRecord
+        }
+        return try {
+            block()
+        } finally {
+            if (wasListening) {
+                VoiceService.start(context)
+                app.settings.update { it.copy(voiceEnabled = true) }
+            }
+        }
+    }
+
     var downloadProgress by remember { mutableFloatStateOf(-1f) }
     var downloading by remember { mutableStateOf(false) }
     var downloadError by remember { mutableStateOf<String?>(null) }
@@ -97,7 +156,8 @@ fun VoiceEnrollScreen(onBack: () -> Unit) {
                 "This screen gets you from installed to working in about two minutes.",
         )
 
-        Text("1. Microphone permission", style = MaterialTheme.typography.titleMedium)
+        Text("1. Permissions Arya needs", style = MaterialTheme.typography.titleMedium)
+        Text("Arya needs these to work — tap Allow for each one. You approve them yourself; nothing is granted silently.")
         if (micGranted) {
             Text("Microphone: granted.")
         } else {
@@ -105,6 +165,38 @@ fun VoiceEnrollScreen(onBack: () -> Unit) {
             Button(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
                 Text("Allow microphone")
             }
+        }
+        if (overlayGranted) {
+            Text("Show over other apps: granted — the JARVIS screen can appear over the lock screen.")
+        } else {
+            Text("Show over other apps: needed so the JARVIS screen appears when Arya wakes.")
+            Button(onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    },
+                )
+            }) { Text("Allow overlay") }
+        }
+        if (notifGranted) {
+            Text("Notifications: granted.")
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            Text("Notifications: needed so Arya's listening status stays visible.")
+            Button(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                Text("Allow notifications")
+            }
+        }
+        if (batteryOk) {
+            Text("Battery: unrestricted — Android won't silence Arya after a few days.")
+        } else {
+            Text("Battery: Android may silence Arya after a few days unless this is allowed.")
+            Button(onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    },
+                )
+            }) { Text("Allow unrestricted battery") }
         }
 
         Text("2. Voice models", style = MaterialTheme.typography.titleMedium)
@@ -141,7 +233,8 @@ fun VoiceEnrollScreen(onBack: () -> Unit) {
         Text(
             "Say each line out loud, clearly, in your normal voice. " +
                 "7 recordings make the voiceprint; 2 extra ones make it stronger. " +
-                "Only your voice will wake Arya afterwards.",
+                "Only your voice will wake Arya afterwards. " +
+                "(Arya pauses listening while you record, so the mic is free.)",
         )
         ENROLL_PROMPTS.forEachIndexed { index, prompt ->
             val done = index < enrolledCount
@@ -153,11 +246,15 @@ fun VoiceEnrollScreen(onBack: () -> Unit) {
                     enrollMessage = null
                     scope.launch {
                         val samples = withContext(Dispatchers.Default) {
-                            VoiceRecorder.record(RECORD_MS, app.voiceEngines.sharedMicLevel())
+                            withMicReleased { VoiceRecorder.record(RECORD_MS, app.voiceEngines.sharedMicLevel()) }
                         }
                         recordingPrompt = null
                         if (samples == null) {
                             enrollMessage = "Recording failed — try again."
+                            return@launch
+                        }
+                        if (VoiceRecorder.rms(samples) < VoiceRecorder.MIN_AUDIBLE_RMS) {
+                            enrollMessage = "I couldn't hear you — speak louder and try again."
                             return@launch
                         }
                         // Save the "Arya" clips: training material for the real wake-word model.
@@ -223,10 +320,12 @@ fun VoiceEnrollScreen(onBack: () -> Unit) {
                 testResult = null
                 scope.launch {
                     val samples = withContext(Dispatchers.Default) {
-                        VoiceRecorder.record(TEST_MS, app.voiceEngines.sharedMicLevel())
+                        withMicReleased { VoiceRecorder.record(TEST_MS, app.voiceEngines.sharedMicLevel()) }
                     }
                     val result = if (samples == null) {
                         "Recording failed — try again."
+                    } else if (VoiceRecorder.rms(samples) < VoiceRecorder.MIN_AUDIBLE_RMS) {
+                        "I couldn't hear you — speak louder and try again."
                     } else {
                         val outcome = withContext(Dispatchers.Default) { verifier.verify(samples) }
                         when (outcome.result) {
