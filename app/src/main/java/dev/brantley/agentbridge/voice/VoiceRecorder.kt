@@ -21,6 +21,22 @@ import kotlinx.coroutines.isActive
 object VoiceRecorder {
     private const val TAG = "AryaRecorder"
     const val SAMPLE_RATE_HZ = 16_000
+    /** RMS floor for a usable recording: speech is ~0.02-0.3, a
+     * silent/failed capture sits below ~0.005. Below this the clip is
+     * rejected ("I couldn't hear you") instead of enrolling a garbage
+     * voiceprint from silence. */
+    const val MIN_AUDIBLE_RMS = 0.008f
+
+    /** RMS level 0..1 of 16-bit PCM (normalised to [-1, 1]). */
+    fun rms(samples: ShortArray): Float {
+        if (samples.isEmpty()) return 0f
+        var sum = 0.0
+        for (s in samples) {
+            val v = s / 32768.0
+            sum += v * v
+        }
+        return kotlin.math.sqrt(sum / samples.size).toFloat()
+    }
 
     /**
      * Record [durationMs] of audio. [onLevel] reports the live mic
