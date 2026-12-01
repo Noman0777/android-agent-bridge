@@ -8,7 +8,7 @@ package dev.brantley.agentbridge.voice
  * engine is created — no app restart needed.
  */
 data class VoiceConfig(
-    /** Wake-word score threshold 0..1 (default 0.5). Higher = fewer false wakes. */
+    /** Wake-word score threshold 0..1 (default 0.25). Higher = fewer false wakes. */
     val wakeSensitivity: Float = 0.5f,
     /** Speaker-verification PASS threshold 0..1 (default 0.5). */
     val voiceThreshold: Float = 0.5f,
