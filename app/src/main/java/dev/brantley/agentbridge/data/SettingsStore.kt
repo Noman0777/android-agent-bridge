@@ -43,6 +43,19 @@ data class AppSettings(
 
 const val CarBotsDefault = "Grok Bot"
 
+/**
+ * v0.4.3 migration: v0.4.2 lowered the wake-word default from 0.5 to 0.25,
+ * but DataStore keeps any value already stored — and pairing (PairActivity)
+ * writes every pref, so an upgraded phone still holds the old 0.5 and the
+ * v0.4.2 fix never takes effect there. The slider was removed in v0.4.1,
+ * so nobody can have deliberately chosen 0.5 since; treat a stored 0.5
+ * as the old default and migrate it. Any other stored value (e.g. lowered
+ * by hand on v0.4.0) is kept as-is. 0.5 is exactly representable, so the
+ * equality check is safe.
+ */
+fun migratedWakeSensitivity(stored: Float?): Float =
+    if (stored == null || stored == 0.5f) 0.25f else stored
+
 fun AppSettings.toSafety(): SafetyConfig =
     SafetyConfig(
         confirmMode = ConfirmMode.fromWire(confirmMode),
@@ -95,7 +108,7 @@ class SettingsStore(private val context: Context) {
                 carBots = prefs[carBotsKey] ?: CarBotsDefault,
                 voiceEnabled = prefs[voiceEnabledKey] ?: false,
                 voiceEnrolled = prefs[voiceEnrolledKey] ?: false,
-                wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.25f,
+                wakeSensitivity = migratedWakeSensitivity(prefs[wakeSensitivityKey]),
                 voiceThreshold = prefs[voiceThresholdKey] ?: 0.5f,
             )
         }
@@ -120,7 +133,7 @@ class SettingsStore(private val context: Context) {
                     carBots = prefs[carBotsKey] ?: CarBotsDefault,
                     voiceEnabled = prefs[voiceEnabledKey] ?: false,
                     voiceEnrolled = prefs[voiceEnrolledKey] ?: false,
-                    wakeSensitivity = prefs[wakeSensitivityKey] ?: 0.25f,
+                    wakeSensitivity = migratedWakeSensitivity(prefs[wakeSensitivityKey]),
                     voiceThreshold = prefs[voiceThresholdKey] ?: 0.5f,
                 )
             val next = transform(current)
